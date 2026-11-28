@@ -35,11 +35,12 @@ const npcImg=id=>NIMG[id]||url('n:'+id,()=>ART.npc(id));
 const portImg=(pr,g)=>url('p:'+pr+g,()=>ART.portrait(pr,g));
 const titleImg=()=>url('title',()=>ART.titleArt());
 const plOf=k=>PLAYERS.find(p=>p.k===k);
-function fotoOf(f,k){ if(!f) return portImg('detetive',plOf(k)?.g||'m');
+const SEMFOTO='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><defs><radialGradient id="g" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#5a5855"/><stop offset="1" stop-color="#111"/></radialGradient></defs><rect width="400" height="500" fill="url(#g)"/><path d="M200 120c-55 0-90 40-90 95 0 40 22 70 52 84-62 14-102 58-112 131h300c-10-73-50-117-112-131 30-14 52-44 52-84 0-55-35-95-90-95z" fill="#0d0d0d" stroke="#eeebe4" stroke-width="5"/><text x="200" y="250" font-family="Georgia,serif" font-size="120" text-anchor="middle" fill="#eeebe4">?</text></svg>');
+function fotoOf(f,k){ if(!f) return SEMFOTO;
   if(f.fotoUp && f.foto==='up' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(f.fotoUp)) return f.fotoUp;
-  const [pr,g]=(f.foto||'').split(':'); if(pr==='img'&&FOTOS[g]) return FOTOS[g]; if(PROFS[pr]&&(g==='m'||g==='f')) return portImg(pr,g);
+  const [pr,g]=(f.foto||'').split(':'); if(pr==='img'&&FOTOS[g]) return FOTOS[g]; if(PROFS[pr]&&FOTOS[pr]) return FOTOS[pr];
   if(f.prof&&FOTOS[f.prof]) return FOTOS[f.prof];
-  return portImg('detetive',plOf(k)?.g||'m'); }
+  return SEMFOTO; }
 const hpMax=f=>10+(+f.atr?.for||0)+(f.prof==='jornalista'?-1:0);
 const sanMax=f=>10+(+f.atr?.von||0);
 const estadoTxt={vivo:'Vivo',caido:'Caído',morto:'Morto',eco:'Eco'};
@@ -121,7 +122,7 @@ function render(){ const a=$('#app'); a.className='';
   else { const p=plOf(route); a.innerHTML=topbar('Ficha de '+esc(p.n))+`<div class="wrap" style="padding-top:18px;padding-bottom:60px"><div class="pl"><div class="left" id="plL"></div><div id="plR"></div></div></div>`; bindSnd(); drawPlayer(p.k); checkTut(); }
 }
 function drawLogin(a){
-  a.innerHTML=`<div class="hero" style="min-height:100vh;align-items:center"><img src="${titleImg()}" alt="O Solar de Monteluz sob chuva, à noite">
+  a.innerHTML=`<div class="hero" style="min-height:100vh;align-items:center"><img src="${SIMG.fachada}" alt="O Solar de Monteluz sob chuva, à noite">
    <div class="in" style="background:rgba(0,0,0,.72);margin:0 auto;width:min(440px,92vw);padding:28px;border:3px solid var(--paper)">
     <div class="lab">Petrópolis · 21 de junho de 1953</div><h1 style="font-size:clamp(32px,6vw,44px)">A Última Sessão do Barão</h1>
     <form id="lf" style="margin-top:18px;display:grid;gap:12px" autocomplete="on">
@@ -136,8 +137,8 @@ function drawLogin(a){
     else { $('#lerr').textContent='Usuário ou senha não conferem.'; $('#lp').value=''; $('#lp').focus(); } };
 }
 function drawInicio(){ const el=$('#ini'); if(!el) return;
-  el.innerHTML=`<div class="hero"><img src="${titleImg()}" alt="O Solar de Monteluz sob chuva, à noite"><div class="in"><div class="lab">Petrópolis · 21 de junho de 1953</div><h1>A Última Sessão do Barão</h1><p style="max-width:60ch;margin:8px 0 0">Um mistério de assassinato com fantasmas. Escolha seu nome para abrir a sua ficha.</p></div></div>
-  <div class="wrap"><div class="who">${PLAYERS.map(p=>{const f=fichas[p.k];return `<a href="#${p.k}"><img src="${fotoOf(f,p.k)}" alt=""><b>${esc(p.n)}</b><span>${f&&f.nome?esc(f.nome)+' · '+esc(PROFS[f.prof]?.n||'sem profissão'):'Ficha em branco'}</span></a>`}).join('')}</div>
+  el.innerHTML=`<div class="hero"><img src="${SIMG.fachada}" alt="O Solar de Monteluz sob chuva, à noite"><div class="in"><div class="lab">Petrópolis · 21 de junho de 1953</div><h1>A Última Sessão do Barão</h1><p style="max-width:60ch;margin:8px 0 0">Um mistério de assassinato com fantasmas. Escolha seu nome para abrir a sua ficha.</p></div></div>
+  <div class="wrap"><div class="who">${PLAYERS.map(p=>{const f=fichas[p.k];return `<a href="#${p.k}"><img src="${fotoOf(f,p.k)}" alt=""><b>${esc(p.n)}</b><span>${f&&f.nome?esc(f.nome)+' · '+esc(PROFS[f.prof]?.n||'sem profissão'):f&&f.prof?esc(PROFS[f.prof]?.n||''):'Ficha em branco: escolha a profissão'}</span></a>`}).join('')}</div>
   <div class="row" style="padding-bottom:40px"><a href="#mestre" style="border:2px solid var(--paper);padding:12px 18px;text-decoration:none;font-family:'Special Elite'">Painel do Mestre</a><a href="#tela" style="border:2px solid var(--line);padding:12px 18px;text-decoration:none;font-family:'Special Elite'">Tela da mesa (TV)</a></div></div>`; }
 
 /* ---------- JOGADOR ---------- */
@@ -261,12 +262,11 @@ function syncFicha(k,f){ // atualiza campos sem perder o foco de quem está digi
   if($('#attrs')){ const html=attrsHTML(f); if($('#attrs').innerHTML!==html) refreshAttrs(k); } }
 function openGallery(k){ const f=F(k); const M=$('#modal'), I=$('#modalIn');
   I.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="color:var(--ink)">Foto do personagem</h2><button class="sm" id="mx" style="border-color:var(--ink);color:var(--ink)">Fechar</button></div>
-   <p class="lab">Escolha o seu bicho ou envie uma foto: ela vira preto e branco de filme antigo.</p>
+   <p class="lab">A foto muda sozinha quando você escolhe a profissão. Você também pode escolher outra ilustração ou enviar uma foto.</p>
    <label class="f" style="margin:10px 0"><span class="lab">Enviar foto</span><input type="file" accept="image/*" id="upf"></label>
    <h3 style="color:var(--ink);margin:12px 0 8px">Ilustrações</h3>
    <div class="gal">${Object.keys(FOTOS).map(pr=>`<button data-foto="img:${pr}" aria-pressed="${f.foto==='img:'+pr}"><img src="${FOTOS[pr]}" alt=""><span>${esc(ART.ANIMAL[pr]||'')} · ${PROFS[pr].n.split(' ')[0]}</span></button>`).join('')}</div>
-   <h3 style="color:var(--ink);margin:18px 0 8px">Versões desenhadas</h3>
-   <div class="gal">${Object.keys(PROFS).flatMap(pr=>['f','m'].map(g=>`<button data-foto="${pr}:${g}" aria-pressed="${f.foto===pr+':'+g}"><img src="${portImg(pr,g)}" alt=""><span>${esc(ART.ANIMAL[pr]||'')} · ${PROFS[pr].n.split(' ')[0]} · ${g==='f'?'fem.':'masc.'}</span></button>`)).join('')}</div>`;
+</div>`;
   M.classList.add('on'); $('#mx').focus();
   $('#mx').onclick=()=>M.classList.remove('on');
   $$('[data-foto]',I).forEach(b=>b.onclick=()=>{ save(FP(k),{foto:b.dataset.foto},FICHA0()); M.classList.remove('on'); drawPlayerLive(); });
