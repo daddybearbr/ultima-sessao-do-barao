@@ -425,7 +425,8 @@ async function boot(){
   const host=window.claude&&window.claude.use;
   if(host){ try{ [db,user]=await Promise.all([Promise.race([window.claude.use('db'),tm]),Promise.race([window.claude.use('user'),tm])]); }catch(e){ db=null; } }
   if(!db && !host){ try{ const r=await fetch('api/ping',{cache:'no-store'}); srvMode=r.ok&&(await r.json()).ok===true; }catch(e){} }
-  if(srvMode){ if(sessao){ db=makeSrvDb(sessao); isOwner=souMestre(); uid=souMestre()?'mestre':null; canWrite=true; } else { go(); return; } }
+  if(srvMode){ setInterval(()=>{ fetch('api/ping',{cache:'no-store'}).catch(()=>{}); },240000);
+    if(sessao){ db=makeSrvDb(sessao); isOwner=souMestre(); uid=souMestre()?'mestre':null; canWrite=true; } else { go(); return; } }
   if(!db) local=true;
   if(user){ try{ isOwner=await user.isOwner(); uid=await user.id(); canWrite=await user.can('data.write'); }catch(e){} }
   if(local) isOwner=true;
