@@ -11,7 +11,7 @@ window.ROTEIRO=[
   'Entregue a <b>Carta Secreta</b> à Bianca em particular (pelo celular ou impressa). Ninguém mais pode ver.',
   'Deixe 2 dados de seis lados para cada jogador na mesa.',
   'Leia o passo seguinte antes de começar a falar. Respire: você só precisa seguir este roteiro.'],
- dica:'Os botões cinza de cada passo mudam o jogo na tela de todos. Use sempre que aparecerem.'},
+ dica:'Do lado direito de cada passo ficam as mudanças do jogo (cena, inimigos, Relógio, pistas). Nada muda até você tocar em Executar.'},
 {id:'prep2',ato:'Preparação',t:'Ensine as regras',
  fazer:[
   'Toque no botão abaixo: as regras abrem no celular de todos e na TV.',
