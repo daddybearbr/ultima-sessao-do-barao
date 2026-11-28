@@ -286,7 +286,7 @@ function markTut(){ try{localStorage.setItem(tutKey(),JSON.stringify({first:1,ac
 function dieSVG(v){ const pips={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]}; return `<div class="die">${Array.from({length:9},(_,i)=>`<span style="${pips[v].includes(i+1)?'':'visibility:hidden'}"></span>`).join('')}</div>`; }
 function tutSlides(){
   const k=plOf(route)?route:null, f=k?F(k):null, hm=f?hpMax(f):10, sm=f?sanMax(f):10;
-  const pic=(src)=>`<img src="${src}" alt="">`, dice=(a,b)=>`<div class="tdice">${dieSVG(a)}${dieSVG(b)}</div>`;
+  const pic=(src)=>`<img class="tbg" src="${src}" alt=""><img class="tfg" src="${src}" alt="">`, dice=(a,b)=>`<div class="tdice">${dieSVG(a)}${dieSVG(b)}</div>`;
   const ATRX={for:'Bater, carregar, aguentar dor',agi:'Correr, desviar, atirar',int:'Entender pistas, ler, lembrar',per:'Notar detalhes, ouvir, achar coisas',car:'Convencer, mentir, acalmar alguém',von:'Coragem, enfrentar fantasmas e o medo'};
   return [
    {p:pic(SIMG.fachada),t:'Bem-vindos ao Solar de Monteluz',x:`<p>Petrópolis, 1953. Uma noite de chuva, uma sessão espírita e um assassinato.</p><p>Vocês são investigadores presos na mansão até o amanhecer.</p><p><b>Objetivo:</b> descobrir quem matou o Barão e sair vivo.</p>`},

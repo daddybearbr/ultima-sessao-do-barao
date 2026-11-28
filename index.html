@@ -144,8 +144,10 @@ details>summary::before{content:"▸";font-family:Courier;font-size:16px}details
 .tin{width:min(760px,100%);background:var(--paper);color:var(--ink);box-shadow:8px 8px 0 #000;display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
 @keyframes tin{from{opacity:0}to{opacity:1}}.tut{animation:tin .3s ease-out}
 @media (prefers-reduced-motion:reduce){.tut{animation:none}}
-.tpic{position:relative;aspect-ratio:16/7;max-height:34vh;width:100%;background:#111;overflow:hidden;flex:none;display:grid;place-items:center}
-.tpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tpic{position:relative;aspect-ratio:16/8;max-height:40vh;width:100%;background:#111;overflow:hidden;flex:none;display:grid;place-items:center}
+.tpic>img{position:absolute;inset:0;width:100%;height:100%}
+.tpic>img.tbg{object-fit:cover;filter:blur(14px) brightness(.45);transform:scale(1.15)}
+.tpic>img.tfg{object-fit:contain;padding:10px}
 .tpic .tx{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.65);min-height:36px;padding:4px 10px;font-size:14px}
 .tdice{display:flex;gap:18px}
 .tme{display:flex;gap:16px;align-items:center;color:var(--paper);padding:10px}.tme img{width:110px;aspect-ratio:4/5;object-fit:cover;border:3px solid var(--paper)}
@@ -159,7 +161,7 @@ details>summary::before{content:"▸";font-family:Courier;font-size:16px}details
 .tnav button{border-color:var(--ink);color:var(--ink)}.tnav button.solid{background:var(--ink);color:var(--paper)}.tnav button:disabled{opacity:.35}
 .tdots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.tdots i{width:9px;height:9px;border-radius:50%;background:#b9b4a8}.tdots i.on{background:var(--red)}
 .ttx .dice{min-height:96px}
-@media(max-width:600px){.tpic{aspect-ratio:16/9}.rule{grid-template-columns:minmax(0,1fr);gap:2px}.tdots{display:none}}
+@media(max-width:600px){.tpic{aspect-ratio:4/3;max-height:42vh}.rule{grid-template-columns:minmax(0,1fr);gap:2px}.tdots{display:none}}
 .hide{display:none!important}
 @media(min-width:900px){
  .pl{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;align-items:start}
