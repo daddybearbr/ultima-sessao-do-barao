@@ -61,7 +61,7 @@ setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); }, 25000
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg', '.md': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
-const PUBLIC = /^\/(index\.html|app\.js|art\.js|art2\.js|audio\.js|(img|som)\/[A-Za-z0-9._-]+)$/;
+const PUBLIC = /^\/(index\.html|app\.js|art\.js|art2\.js|audio\.js|roteiro\.js|(img|som)\/[A-Za-z0-9._-]+)$/;
 function serveFile(req, res, urlPath) {
   if (urlPath === '/') urlPath = '/index.html';
   if (!PUBLIC.test(urlPath)) { res.writeHead(404); return res.end('Não encontrado'); }

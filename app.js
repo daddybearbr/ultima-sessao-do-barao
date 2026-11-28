@@ -113,11 +113,11 @@ function cleanMesa(m){ if(!ART.SCENES[m.cena]) m.cena='fachada'; m.apagao=!!m.ap
 function onMesa(d){ const raw=merge(MESA0,d||{}); raw._b=raw.boss; mesa=cleanMesa(raw); delete mesa._b;
   mesa.cast=(Array.isArray(raw.cast)?raw.cast:[]).filter(c=>c&&BEST.some(b=>b.id===c.id)).slice(0,12).map(c=>({id:c.id,max:Math.max(0,num(c.max)),hp:Math.max(0,num(c.hp))}));
   mesa.log=(Array.isArray(raw.log)?raw.log:[]).map(x=>String(x)).slice(0,30); const pi={}; for(const [id] of PISTAS) pi[id]=!!(raw.pistas||{})[id]; mesa.pistas=pi; if(AMB.on) AMB.play(curSom()); if(mesa.apagao&&!lastApagao&&AMB.on) AMB.sting(); lastApagao=mesa.apagao; refresh(); checkTut(); }
-function refresh(){ if(route==='login') return; if(route==='mestre') drawMestre(); else if(route==='tela') drawTV(); else if(route==='inicio') drawInicio(); else drawPlayerLive(); }
+function refresh(){ if(route==='login') return; if(rotOpen) drawRot(); if(route==='mestre') drawMestre(); else if(route==='tela') drawTV(); else if(route==='inicio') drawInicio(); else drawPlayerLive(); }
 function render(){ const a=$('#app'); a.className='';
   if(route==='login'){ drawLogin(a); }
   else if(route==='inicio'){ a.innerHTML=topbar('Investigadores','<a href="#mestre">Painel</a>')+`<div id="ini"></div>`; bindSnd(); drawInicio(); }
-  else if(route==='mestre'){ a.innerHTML=topbar('Painel do Mestre','<a href="#tela">Tela da mesa</a>')+`<div class="wrap" style="padding-top:18px;padding-bottom:60px"><div id="mst"></div></div>`; bindSnd(); drawMestre(true); }
+  else if(route==='mestre'){ a.innerHTML=topbar('Painel do Mestre','<button class="sm solid" id="rotBtn">Roteiro</button><a href="#tela">Tela da mesa</a>')+`<div class="wrap" style="padding-top:18px;padding-bottom:60px"><div id="mst"></div></div>`; bindSnd(); $('#rotBtn').onclick=()=>openRot(); drawMestre(true); }
   else if(route==='tela'){ a.innerHTML=`<div class="tv" id="tv"></div>`; drawTV(); checkTut(); }
   else { const p=plOf(route); a.innerHTML=topbar('Ficha de '+esc(p.n))+`<div class="wrap" style="padding-top:18px;padding-bottom:60px"><div class="pl"><div class="left" id="plL"></div><div id="plR"></div></div></div>`; bindSnd(); drawPlayer(p.k); checkTut(); }
 }
@@ -318,6 +318,91 @@ function drawTut(){ if(!tutOpen) return; const S=tutSlides(); tutI=clamp(tutI,0,
   $('#tNext').focus(); }
 document.addEventListener('keydown',e=>{ if(!tutOpen) return; if(e.key==='ArrowRight'){tutI++;drawTut();} else if(e.key==='ArrowLeft'){tutI--;drawTut();} else if(e.key==='Escape') closeTut(); });
 
+/* ---------- ROTEIRO DO MESTRE (slides passo a passo) ---------- */
+const R=()=>window.ROTEIRO||[];
+let rotOpen=false, rotMin=false, rotI=0, rotDone={};
+try{ rotI=+localStorage.getItem('rpg:rotI')||0; rotDone=JSON.parse(localStorage.getItem('rpg:rotDone'))||{}; }catch(e){}
+function rotSave(){ try{ localStorage.setItem('rpg:rotI',String(rotI)); localStorage.setItem('rpg:rotDone',JSON.stringify(rotDone)); }catch(e){} }
+function openRot(){ if(route!=='mestre') return; rotOpen=true; rotMin=false; drawRot(); }
+function closeRot(){ rotOpen=false; const e=$('#rot'); if(e) e.remove(); }
+function rotGo(i){ rotI=clamp(i,0,R().length-1); rotSave(); rotMin=false; drawRot(true); }
+function rotJump(id){ const i=R().findIndex(x=>x.id===id); if(i>=0) rotGo(i); }
+const BN=id=>BEST.find(b=>b.id===id)?.n||id;
+function actLabel(a){ const p=[]; if(a.cena) p.push('Mostrar a cena “'+ART.SCENES[a.cena].nome+'” em todas as telas');
+  if(a.apagao===true) p.push('Ligar o apagão (todas as telas escurecem)'); if(a.apagao===false) p.push('Desligar o apagão');
+  if(a.relogio!=null) p.push('Relógio na casa '+a.relogio+' ('+HORAS[a.relogio]+')'); if(a.relogioMais) p.push('Avançar o Relógio +'+a.relogioMais);
+  if(a.clearCast) p.push('Tirar todos os inimigos de cena'); if(a.cast) p.push('Pôr em cena: '+a.cast.map(BN).join(', '));
+  if(a.pista) p.push('Mostrar a pista '+a.pista+' aos jogadores'); if(a.tutorial) p.push('Abrir as regras em todas as telas');
+  if(a.san) p.push('Sanidade '+a.san+' em todos os vivos'); if(a.boss===true) p.push('Isadora entra: barra de Vida para todos'); if(a.boss===false) p.push('Tirar Isadora de cena');
+  if(a.bossMax) p.push('Vida de Isadora: '+a.bossMax); return p.join(' · '); }
+function runAct(a){ const patch={}; const log=[];
+  if(a.cena){ patch.cena=a.cena; log.push('Cena: '+ART.SCENES[a.cena].nome); }
+  if(a.apagao!=null){ patch.apagao=a.apagao; log.push(a.apagao?'Apagão!':'Luzes de volta'); }
+  if(a.relogio!=null){ patch.relogio=a.relogio; log.push('Relógio: '+a.relogio+'/6'); }
+  if(a.relogioMais){ patch.relogio=clamp(mesa.relogio+a.relogioMais,0,6); log.push('Relógio: '+patch.relogio+'/6'); }
+  let cast=[...(mesa.cast||[])]; if(a.clearCast) cast=[]; if(a.cast) a.cast.forEach(id=>{ const b=BEST.find(x=>x.id===id); cast.push({id,hp:b?.hp||0,max:b?.hp||0}); });
+  if(a.clearCast||a.cast){ patch.cast=cast; if(a.cast) log.push(a.cast.map(BN).join(', ')+' em cena'); }
+  if(a.pista){ patch.pistas={...mesa.pistas,[a.pista]:true}; log.push('Pista '+a.pista+' encontrada'); }
+  if(a.tutorial){ patch.tutorial=Date.now(); log.push('Regras abertas na tela de todos'); }
+  if(a.boss!=null){ patch.boss={ativo:a.boss}; log.push(a.boss?'Isadora surge!':'Isadora saiu de cena'); }
+  if(a.bossMax){ patch.boss={...(patch.boss||{}),max:a.bossMax,hp:a.bossMax}; }
+  if(Object.keys(patch).length) setMesa(patch,log.join(' · '));
+  if(a.san) PLAYERS.forEach(p=>{ const f=F(p.k); if(f.estado!=='morto'&&f.estado!=='eco') hit(p.k,0,a.san); });
+  if(AMB.on) AMB.play(curSom()); }
+function drawRot(jump){ if(!rotOpen) return; const S=R(); if(!S.length) return; rotI=clamp(rotI,0,S.length-1); const st=S[rotI];
+  let el=$('#rot'); if(!el){ el=document.createElement('div'); el.id='rot'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Roteiro do Mestre'); document.body.appendChild(el); }
+  el.className='rot'+(rotMin?' min':'');
+  if(rotMin){ el.innerHTML=`<button id="rotMax" class="rotbar">Roteiro · passo ${rotI+1}/${S.length}: ${esc(st.t)} <span>Abrir ▴</span></button>`; $('#rotMax').onclick=()=>{rotMin=false;drawRot();}; return; }
+  const scroll=$('#rotBody')?.scrollTop||0;
+  // cartões de ação
+  const acts=[]; if(st.cena) acts.push({a:{cena:st.cena},k:'cena'});
+  (st.acoes||[]).forEach((x,i)=>acts.push({a:x.a,l:x.l,k:'a'+i})); (st.acoes2||[]).forEach((x,i)=>acts.push({a:x.a,l:x.l,k:'b'+i}));
+  (st.pistas||[]).forEach(([id])=>acts.push({a:{pista:id},l:'Marcar pista '+id,k:'p'+id}));
+  const card=(o)=>{ const key=st.id+':'+o.k; const done=rotDone[key]; const cur=o.a.cena&&mesa.cena===o.a.cena;
+    return `<div class="act ${done||cur?'done':''}"><div><b>${esc(o.l||'Trocar a cena')}</b><small>${esc(actLabel(o.a))}</small></div><button class="sm ${done||cur?'':'solid'}" data-act="${esc(o.k)}">${done||cur?'Feito ✓':'Executar'}</button></div>`; };
+  const party=PLAYERS.map(p=>{ const f=F(p.k), hm=hpMax(f), sm=sanMax(f); return `<div class="rp ${f.estado}"><div class="rpn"><b>${esc(f.nome||p.n)}</b><small>${esc(p.n)} · ${estadoTxt[f.estado]}</small></div>
+    <div class="rpv"><span>Vida ${f.hp}/${hm}</span><span class="rpb">${[-1,-2,-3].map(v=>`<button class="sm d" data-rh="${p.k}" data-v="${v}">${v}</button>`).join('')}<button class="sm" data-rh="${p.k}" data-v="1">+1</button></span></div>
+    <div class="rpv"><span>SAN ${f.san}/${sm}</span><span class="rpb">${[-1,-3].map(v=>`<button class="sm d" data-rs="${p.k}" data-v="${v}">${v}</button>`).join('')}<button class="sm" data-rs="${p.k}" data-v="1">+1</button></span></div></div>`; }).join('');
+  const castH=(mesa.cast||[]).map((c,i)=>`<div class="rp"><div class="rpn"><b>${esc(BN(c.id))}</b><small>${c.max?`Vida ${c.hp}/${c.max}`:'em cena'}</small></div>${c.max?`<span class="rpb">${[-1,-2,-3].map(v=>`<button class="sm d" data-rc="${i}" data-v="${v}">${v}</button>`).join('')}</span>`:''}</div>`).join('');
+  const bossH=mesa.boss.ativo?`<div class="rp"><div class="rpn"><b>Isadora</b><small>Vida ${mesa.boss.hp}/${mesa.boss.max} · ${mesa.boss.hp>=14?'Fase 1':mesa.boss.hp>=7?'Fase 2':'Fase 3'}</small></div><span class="rpb">${[-1,-2,-3,-6].map(v=>`<button class="sm d" data-rb="${v}">${v}</button>`).join('')}</span></div>`:'';
+  const nx=S[rotI+1];
+  el.innerHTML=`<div class="rin">
+   <div class="rhead"><div><div class="lab">${esc(st.ato)} · passo ${rotI+1} de ${S.length}</div><h2>${esc(st.t)}</h2></div>
+    <div class="row"><select id="rotIdx" aria-label="Ir para o passo">${S.map((x,i)=>`<option value="${i}" ${i===rotI?'selected':''}>${i+1}. ${esc(x.ato)} — ${esc(x.t)}</option>`).join('')}</select><button class="sm" id="rotMinB">Minimizar</button><button class="sm" id="rotX">Fechar</button></div></div>
+   <div class="rgrid"><div class="rmain" id="rotBody">
+    ${acts.length?`<section class="ractsTop"><div class="rtag">Mudanças deste passo</div>${acts.map(card).join('')}</section>`:''}
+    ${st.ler?`<section class="rler"><div class="rtag">Leia em voz alta</div>${st.ler.map(t=>`<p>${t}</p>`).join('')}</section>`:''}
+    ${st.falas?`<section><div class="rtag">Falas por profissão</div>${st.falas.map(([a,b])=>`<div class="rrow"><b>${a}</b><span><i>${b}</i></span></div>`).join('')}</section>`:''}
+    ${st.fazer?`<section><div class="rtag">O que fazer</div><ol>${st.fazer.map(t=>`<li>${t}</li>`).join('')}</ol></section>`:''}
+    ${st.rol?`<section class="rrol"><div class="rtag">Rolagem: ${st.rol.quem} · ${st.rol.attr}</div>${st.rol.res.map(([a,b])=>`<div class="rrow"><b class="${/6/.test(a)&&/−|-/.test(a)?'red':''}">${a}</b><span>${b}</span></div>`).join('')}</section>`:''}
+    ${st.opcoes?`<section><div class="rtag">Opções dos jogadores</div>${st.opcoes.map(([a,b])=>`<div class="rrow"><b>${a}</b><span>${b}</span></div>`).join('')}</section>`:''}
+    ${st.pistas?`<section><div class="rtag">Pistas deste lugar</div>${st.pistas.map(([id,como,txt])=>`<div class="rrow"><b>${id}</b><span><small>${como}</small><br>${txt}</span></div>`).join('')}</section>`:''}
+    ${st.dica?`<section class="rdica"><div class="rtag">Dica</div><p>${st.dica}</p></section>`:''}
+    ${st.ir?`<section><div class="rtag">Escolha para onde ir</div><div class="row">${st.ir.map(([l,id])=>`<button class="solid" data-jump="${esc(id)}">${esc(l)} ▸</button>`).join('')}</div></section>`:''}
+   </div>
+   <aside class="rside">
+    ${acts.length?`<div class="rtag">Mudanças deste passo</div>${acts.map(card).join('')}`:`<div class="rtag">Mudanças deste passo</div><p class="lab">Nada para executar aqui.</p>`}
+    <div class="rtag" style="margin-top:14px">Mesa agora</div><p class="lab" style="margin:0 0 6px">${esc(ART.SCENES[mesa.cena]?.nome||'')} · Relógio ${mesa.relogio}/6 · ${HORAS[mesa.relogio]}${mesa.apagao?' · apagão':''}</p>
+    ${bossH}${castH}
+    <div class="rtag" style="margin-top:14px">Investigadores</div>${party}
+   </aside></div>
+   <div class="rfoot"><button id="rotPrev" ${rotI===0?'disabled':''}>◂ Anterior</button><span class="lab">${nx?'Próximo: '+esc(nx.t):'Fim do roteiro'}</span><button class="solid" id="rotNext" ${nx?'':'disabled'}>Próximo ▸</button></div>
+  </div>`;
+  const body=$('#rotBody'); if(body) body.scrollTop=jump?0:scroll;
+  $('#rotX').onclick=closeRot; $('#rotMinB').onclick=()=>{rotMin=true;drawRot();};
+  $('#rotPrev').onclick=()=>rotGo(rotI-1); $('#rotNext').onclick=()=>rotGo(rotI+1);
+  $('#rotIdx').onchange=e=>rotGo(+e.target.value);
+  $$('[data-jump]',el).forEach(b=>b.onclick=()=>rotJump(b.dataset.jump));
+  $$('[data-act]',el).forEach(b=>b.onclick=()=>{ const o=acts.find(x=>x.k===b.dataset.act); if(!o) return; runAct(o.a); rotDone[st.id+':'+o.k]=1; rotSave(); drawRot(); });
+  $$('[data-rh]',el).forEach(b=>b.onclick=()=>{ hit(b.dataset.rh,+b.dataset.v,0); drawRot(); });
+  $$('[data-rs]',el).forEach(b=>b.onclick=()=>{ hit(b.dataset.rs,0,+b.dataset.v); drawRot(); });
+  $$('[data-rc]',el).forEach(b=>b.onclick=()=>{ const i=+b.dataset.rc; const c=[...mesa.cast]; c[i]={...c[i],hp:clamp(c[i].hp+ +b.dataset.v,0,c[i].max)}; setMesa({cast:c},`${BN(c[i].id)}: ${c[i].hp}/${c[i].max}${c[i].hp===0?' · caiu':''}`); drawRot(); });
+  $$('[data-rb]',el).forEach(b=>b.onclick=()=>{ const hp=clamp(mesa.boss.hp+ +b.dataset.rb,0,mesa.boss.max); setMesa({boss:{hp}},`Isadora ${b.dataset.rb} → ${hp}`); drawRot(); });
+}
+document.addEventListener('keydown',e=>{ if(!rotOpen||rotMin||tutOpen) return; if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')) return;
+  if(e.key==='ArrowRight') rotGo(rotI+1); else if(e.key==='ArrowLeft') rotGo(rotI-1); else if(e.key==='Escape'){ rotMin=true; drawRot(); } });
+window.addEventListener('hashchange',()=>{ if(route!=='mestre') closeRot(); });
+
 /* ---------- MESTRE ---------- */
 let priv={sab:{},descoberta:false,notas:''}, PRIV=null;
 function mlog(t){ const h=new Date(); const s=`${String(h.getHours()).padStart(2,'0')}:${String(h.getMinutes()).padStart(2,'0')} ${t}`; return [s,...(mesa.log||[])].slice(0,30); }
@@ -344,6 +429,7 @@ function drawMestre(first){ const el=$('#mst'); if(!el) return;
   const bh=mesa.boss.hp, fase=bh>=14?'Fase 1 · A Noiva':bh>=7?'Fase 2 · As Chamas':'Fase 3 · A Desesperada';
   el.innerHTML=`
   <div class="panel">
+   <div class="box wide rotcall"><div><h3 style="margin:0 0 4px">Roteiro do Mestre</h3><p class="lab" style="margin:0">Passo ${rotI+1} de ${R().length}: ${esc(R()[rotI]?.t||'')}. Tudo o que ler e fazer, passo a passo.</p></div><button class="solid" id="rotOpen2">Abrir o roteiro ▸</button></div>
    <div class="box wide"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3 style="margin:0">Cena</h3><div class="row"><button id="tutAll" class="sm">Mostrar regras em todas as telas</button><button id="apg" aria-pressed="${mesa.apagao}" class="${mesa.apagao?'red':''}">${mesa.apagao?'Desligar apagão':'Apagão'}</button></div></div>
     <div class="scgrid">${Object.entries(ART.SCENES).map(([id,s])=>`<button data-sc="${id}" aria-pressed="${mesa.cena===id}"><img src="${sceneImg(id)}" alt=""><span>${esc(s.nome)}</span></button>`).join('')}</div></div>
    <div class="box"><h3>Relógio da Mansão · ${HORAS[mesa.relogio]}</h3><div class="clock">${[0,1,2,3,4,5,6].map(i=>`<button data-rl="${i}" aria-pressed="${mesa.relogio>=i&&i>0}">${i}<br>${HORAS[i]}</button>`).join('')}</div><p class="lab">Ao avançar, leia o interlúdio da casa nova no Livro de Narração.</p></div>
@@ -361,6 +447,7 @@ function drawMestre(first){ const el=$('#mst'); if(!el) return;
   bindMestre();
 }
 function bindMestre(){
+  const ro=$('#rotOpen2'); if(ro) ro.onclick=()=>openRot();
   $$('[data-sc]').forEach(b=>b.onclick=()=>setMesa({cena:b.dataset.sc},'Cena: '+ART.SCENES[b.dataset.sc].nome));
   $('#tutAll').onclick=()=>setMesa({tutorial:Date.now()},'Regras abertas na tela de todos');
   $('#apg').onclick=()=>setMesa({apagao:!mesa.apagao},mesa.apagao?'Luzes de volta':'Apagão!');
