@@ -33,8 +33,25 @@ As senhas não ficam no código: `app.js` guarda só o hash SHA-256 de `barao:<u
 
 O login roda no navegador. Ele separa as fichas entre amigos, mas não é proteção de verdade: quem souber programar consegue contorná-lo.
 
-## Sincronização
+## Publicar no Render (com sincronização)
 
-Dentro do Claude, o app usa o banco de dados compartilhado da página: o que o jogador preenche aparece no painel do mestre, e o dano que o mestre aplica aparece na ficha do jogador.
+O `server.js` entrega o app e sincroniza tudo em tempo real: cena, apagão, Relógio, dano, fichas e regras na tela de todos. Não precisa de conta Claude, só os logins acima.
 
-Fora do Claude esse banco não existe. Cada aparelho guarda os próprios dados (localStorage) e **nada é sincronizado** entre jogadores e mestre. Para sincronizar numa hospedagem própria é preciso ligar um banco em tempo real (por exemplo Firebase Firestore ou Supabase) nas funções `watch` e `flush` de `app.js`.
+1. Em [render.com](https://render.com), clique em **New → Web Service** e escolha este repositório.
+2. Preencha: Runtime **Node**, Build Command `npm install`, Start Command `npm start`, plano **Free**.
+3. Clique em **Deploy**. O endereço fica parecido com `ultima-sessao-do-barao.onrender.com`.
+
+O arquivo `render.yaml` já traz essas configurações (opção **New → Blueprint**).
+
+**Plano gratuito:** o serviço dorme depois de 15 minutos sem uso e leva uns 50 segundos para acordar. Abra o site uns minutos antes de jogar. Quando ele dorme ou reinicia, as fichas e a mesa voltam ao zero.
+
+## Permissões
+
+| Quem | Lê | Escreve |
+| --- | --- | --- |
+| Jogador | Mesa e todas as fichas | Só a própria ficha |
+| Mestre | Tudo, inclusive as anotações secretas | Tudo |
+
+## Outras hospedagens
+
+Em hospedagem só de arquivos (Vercel, Netlify, GitHub Pages) o app abre, mas cada aparelho guarda os próprios dados e nada sincroniza. Dentro do Claude, o app usa o banco de dados da própria página.

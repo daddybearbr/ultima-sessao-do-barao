@@ -58,10 +58,10 @@ const CONTAS={
 async function sha256(t){ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
 let sessao=null; try{ const s=JSON.parse(localStorage.getItem('rpg:sessao')); if(s&&CONTAS[s.u]&&s.h===CONTAS[s.u]) sessao=s; }catch(e){}
 const souMestre=()=>sessao&&sessao.u==='mestre';
-function sair(){ try{localStorage.removeItem('rpg:sessao')}catch(e){} sessao=null; AMB.stop(); location.hash='#login'; go(); }
+function sair(){ try{localStorage.removeItem('rpg:sessao')}catch(e){} sessao=null; AMB.stop(); location.hash='#login'; if(srvMode) location.reload(); else go(); }
 
 /* ====== ARMAZENAMENTO (db compartilhado, com reserva local) ====== */
-let db=null, user=null, uid=null, isOwner=false, canWrite=null, local=false;
+let db=null, user=null, uid=null, isOwner=false, canWrite=null, local=false, srvMode=false;
 const ST={}; // path -> {exists,data}
 const LS={get(k){try{return JSON.parse(localStorage.getItem('rpg:'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('rpg:'+k,JSON.stringify(v))}catch(e){}}};
 const listeners={};
@@ -132,7 +132,7 @@ function drawLogin(a){
   $('#lu').focus();
   $('#lf').onsubmit=async e=>{ e.preventDefault(); const u=$('#lu').value.trim().toLowerCase(), p=$('#lp').value;
     let h=''; try{ h=await sha256('barao:'+u+':'+p); }catch(err){ $('#lerr').textContent='Este navegador bloqueou o login. Abra a página por https.'; return; }
-    if(CONTAS[u] && CONTAS[u]===h){ sessao={u,h}; try{localStorage.setItem('rpg:sessao',JSON.stringify(sessao))}catch(err){} location.hash='#'+(u==='mestre'?'mestre':u); go(); }
+    if(CONTAS[u] && CONTAS[u]===h){ sessao={u,h}; try{localStorage.setItem('rpg:sessao',JSON.stringify(sessao))}catch(err){} location.hash='#'+(u==='mestre'?'mestre':u); if(srvMode) location.reload(); else go(); }
     else { $('#lerr').textContent='Usuário ou senha não conferem.'; $('#lp').value=''; $('#lp').focus(); } };
 }
 function drawInicio(){ const el=$('#ini'); if(!el) return;
@@ -402,14 +402,34 @@ function drawTV(){ const el=$('#tv'); if(!el) return; const sc=ART.SCENES[mesa.c
 }
 
 /* ====== INÍCIO ====== */
+/* Servidor próprio (Render): mesma interface que o banco do Claude, em tempo real por SSE. */
+function makeSrvDb(s){
+  const subs={}, cache={}; let ready=false;
+  const snap=m=>({exists:!!m.exists,data:()=>m.data,metadata:{fromCache:false,hasPendingWrites:false}});
+  const es=new EventSource('/api/events?u='+encodeURIComponent(s.u)+'&h='+encodeURIComponent(s.h));
+  es.onopen=()=>note('');
+  es.onerror=()=>note('Reconectando à mesa…');
+  es.onmessage=e=>{ let m; try{m=JSON.parse(e.data)}catch(x){return} if(!m||typeof m.path!=='string') return; cache[m.path]=m; (subs[m.path]||[]).forEach(f=>f(snap(m))); };
+  es.addEventListener('ready',()=>{ ready=true; for(const p in subs) if(!cache[p]){ cache[p]={path:p,exists:false,data:null}; subs[p].forEach(f=>f(snap(cache[p]))); } });
+  async function post(path,op,data){ let r; try{ r=await fetch('/api/doc',{method:'POST',headers:{'Content-Type':'application/json','x-u':s.u,'x-h':s.h},body:JSON.stringify({path,op,data})}); }catch(x){ throw {code:'unavailable'}; }
+    if(!r.ok) throw {code:(r.status===403||r.status===404||r.status===400)?'invalid_argument':'unavailable'};
+    cache[path]={path,exists:true,data:op==='set'?data:merge(cache[path]?.data||{},data)}; }
+  return {doc(path){ return {
+    onSnapshot(next){ (subs[path]||(subs[path]=[])).push(next); if(cache[path]) next(snap(cache[path])); else if(ready){ cache[path]={path,exists:false,data:null}; next(snap(cache[path])); } return ()=>{}; },
+    get:async()=>snap(cache[path]||{exists:false,data:null}),
+    set:d=>post(path,'set',d), update:d=>post(path,'update',d) }; }};
+}
 async function boot(){
   const tm=new Promise(r=>setTimeout(()=>r(null),10000));
   for(let i=0;i<30&&!(window.claude&&window.claude.use);i++) await new Promise(r=>setTimeout(r,100));
   const host=window.claude&&window.claude.use;
   if(host){ try{ [db,user]=await Promise.all([Promise.race([window.claude.use('db'),tm]),Promise.race([window.claude.use('user'),tm])]); }catch(e){ db=null; } }
+  if(!db && !host){ try{ const r=await fetch('api/ping',{cache:'no-store'}); srvMode=r.ok&&(await r.json()).ok===true; }catch(e){} }
+  if(srvMode){ if(sessao){ db=makeSrvDb(sessao); isOwner=souMestre(); uid=souMestre()?'mestre':null; canWrite=true; } else { go(); return; } }
   if(!db) local=true;
   if(user){ try{ isOwner=await user.isOwner(); uid=await user.id(); canWrite=await user.can('data.write'); }catch(e){} }
   if(local) isOwner=true;
+  if(srvMode) isOwner=souMestre();
   watch(MESA,onMesa);
   PLAYERS.forEach(p=>watch(FP(p.k),(d)=>{ fichas[p.k]=d||null; if(route===p.k) drawPlayerLive(); else refresh(); }));
   if(uid&&db){ PRIV='data/users/'+uid+'/mestre'; watch(PRIV,d=>{ priv=merge({sab:{},descoberta:false,notas:''},d||{}); if(route==='mestre') drawMestre(); }); }
