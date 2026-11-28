@@ -372,6 +372,7 @@ function drawRot(jump){ if(!rotOpen) return; const S=R(); if(!S.length) return; 
    <div class="rgrid"><div class="rmain" id="rotBody">
     ${acts.length?`<section class="ractsTop"><div class="rtag">Mudanças deste passo</div>${acts.map(card).join('')}</section>`:''}
     ${st.ler?`<section class="rler"><div class="rtag">Leia em voz alta</div>${st.ler.map(t=>`<p>${t}</p>`).join('')}</section>`:''}
+    ${st.dados==='nenhum'?`<p class="rnodice">Ninguém rola dados neste passo.</p>`:typeof st.dados==='string'?`<p class="rnodice">${st.dados}</p>`:st.dados?`<section class="rdice"><div class="rdh">Dados neste passo</div>${st.dados.map(d=>`<div class="rdr"><div><span>Quem rola</span><b>${d.quem}</b></div><div><span>O que rolar</span><b>${d.rola}</b></div><div><span>Quando</span><b>${d.quando}</b></div></div>`).join('')}</section>`:''}
     ${st.falas?`<section><div class="rtag">Falas por profissão</div>${st.falas.map(([a,b])=>`<div class="rrow"><b>${a}</b><span><i>${b}</i></span></div>`).join('')}</section>`:''}
     ${st.fazer?`<section><div class="rtag">O que fazer</div><ol>${st.fazer.map(t=>`<li>${t}</li>`).join('')}</ol></section>`:''}
     ${st.rol?`<section class="rrol"><div class="rtag">Rolagem: ${st.rol.quem} · ${st.rol.attr}</div>${st.rol.res.map(([a,b])=>`<div class="rrow"><b class="${/6/.test(a)&&/−|-/.test(a)?'red':''}">${a}</b><span>${b}</span></div>`).join('')}</section>`:''}
