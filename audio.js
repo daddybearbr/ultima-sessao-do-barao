@@ -52,14 +52,14 @@ function fade(a,to,ms,done){ const from=a.volume, t0=performance.now(); const st
 function synthPlay(id){ init(); if(ctx.state==='suspended') ctx.resume(); if(cur) cur.stop(); const L=layer(); (T[id]||T.silencio)(L); L.g.gain.linearRampToValueAtTime(1,ctx.currentTime+2); cur=L; }
 window.AMB={
   get on(){return on},
-  start(id){ on=true; const ps=players(); ps.forEach(a=>{ if(!a.src){ a.src=FILES.chuva; a.muted=true; a.play().then(()=>{a.pause();a.muted=false;}).catch(()=>{}); } }); curId=null; this.play(id); },
+  start(id){ on=true; const ps=players(); ps.forEach(a=>{ if(!a.src){ a.src=FILES.chuva; a.muted=true; a.play().then(()=>{ if(a.src.indexOf(FILES.chuva)>=0&&a.volume===0) a.pause(); a.muted=false; }).catch(()=>{ a.muted=false; }); } }); curId=null; this.play(id); },
   play(id){ if(!on){curId=id;return;} if(id===curId) return; curId=id;
     const src=FILES[id];
     if(!src){ P&&P.forEach(a=>fade(a,0,1200,()=>a.pause())); synthPlay(id); return; }
     if(cur){ cur.stop(); cur=null; }
     const ps=players(), old=ps[pi], nx=ps[pi=1-pi];
     fade(old,0,1500,()=>old.pause());
-    nx.src=src; nx.currentTime=0; nx.volume=0;
+    nx.src=src; nx.muted=false; nx.currentTime=0; nx.volume=0;
     nx.play().then(()=>fade(nx,vol,2000)).catch(()=>synthPlay(id)); },
   stop(){ on=false; curId=null; if(P) P.forEach(a=>fade(a,0,800,()=>a.pause())); if(cur) cur.stop(); cur=null; },
   vol(v){ vol=v; if(P) P[pi].volume=v; if(master) master.gain.value=v; },
