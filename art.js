@@ -1,3 +1,4 @@
+if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).forEach(function(e){o[e[0]]=e[1]});return o};
 /* Arte do jogo: desenho animado anos 30 ("rubber hose") em preto e branco.
    Personagens originais: bichos de terno, olhos de torta, luvas brancas. */
 (function(){

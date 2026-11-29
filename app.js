@@ -25,7 +25,6 @@ const FICHA0=()=>({nome:'',prof:'',foto:'',fotoUp:'',idade:'',origem:'',aparenci
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const d6=()=>1+Math.floor(Math.random()*6);
 const IMG={};
 const url=(key,gen)=>IMG[key]||(IMG[key]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(gen()));
 const SIMG={fachada:'img/cena-fachada.jpg',jantar:'img/cena-jantar.jpg',musica:'img/cena-musica.jpg',biblioteca:'img/cena-biblioteca.jpg',adega:'img/cena-adega.jpg',alvaro:'img/cena-alvaro.jpg',capela:'img/cena-capela.jpg',alaoeste:'img/cena-alaoeste.jpg',nupcial:'img/cena-nupcial.jpg',amanhecer:'img/cena-amanhecer.jpg',chamas:'img/cena-chamas.jpg'};
@@ -114,7 +113,7 @@ function onMesa(d){ const raw=merge(MESA0,d||{}); raw._b=raw.boss; mesa=cleanMes
   mesa.cast=(Array.isArray(raw.cast)?raw.cast:[]).filter(c=>c&&BEST.some(b=>b.id===c.id)).slice(0,12).map(c=>({id:c.id,max:Math.max(0,num(c.max)),hp:Math.max(0,num(c.hp))}));
   mesa.log=(Array.isArray(raw.log)?raw.log:[]).map(x=>String(x)).slice(0,30); const pi={}; for(const [id] of PISTAS) pi[id]=!!(raw.pistas||{})[id]; mesa.pistas=pi; if(AMB.on) AMB.play(curSom()); if(mesa.apagao&&!lastApagao&&AMB.on) AMB.sting(); lastApagao=mesa.apagao; refresh(); checkTut(); }
 function refresh(){ if(route==='login') return; if(rotOpen) drawRot(); if(route==='mestre') drawMestre(); else if(route==='tela') drawTV(); else if(route==='inicio') drawInicio(); else drawPlayerLive(); }
-function render(){ const a=$('#app'); a.className='';
+function render(){ const a=$('#app'); a.className=''; document.body.classList.toggle('tvz',route==='tela');
   if(route==='login'){ drawLogin(a); }
   else if(route==='inicio'){ a.innerHTML=topbar('Investigadores','<a href="#mestre">Painel</a>')+`<div id="ini"></div>`; bindSnd(); drawInicio(); }
   else if(route==='mestre'){ a.innerHTML=topbar('Painel do Mestre','<button class="sm solid" id="rotBtn">Roteiro</button><a href="#tela">Tela da mesa</a>')+`<div class="wrap" style="padding-top:18px;padding-bottom:60px"><div id="mst"></div></div>`; bindSnd(); $('#rotBtn').onclick=()=>openRot(); drawMestre(true); }
@@ -144,10 +143,51 @@ function drawInicio(){ const el=$('#ini'); if(!el) return;
 /* ---------- JOGADOR ---------- */
 let editing=null;
 const num=(v,d=0)=>{v=Number(v);return Number.isFinite(v)?Math.round(v):d};
-function cleanRol(r){ if(!r||typeof r!=='object') return null; if(r.msg) return {msg:String(r.msg).slice(0,120)};
-  const d=Array.isArray(r.d)?r.d.slice(0,3).map(x=>clamp(num(x,1),1,6)):null; if(!d||d.length<2) return null;
-  const keep=Array.isArray(r.keep)&&r.keep.length===2?r.keep.map(x=>clamp(num(x),0,d.length-1)):[0,1];
-  return {d,keep,total:num(r.total),label:String(r.label||'').slice(0,80)}; }
+function cleanRol(r){ if(!r||typeof r!=='object') return null; const t=num(r.t);
+  if(r.msg) return {msg:String(r.msg).slice(0,120),t};
+  const d=Array.isArray(r.d)?r.d.slice(0,3).map(x=>clamp(num(x,1),1,6)):null; if(!d||d.length<1) return null;
+  const n=d.length===1?1:2; const keep=Array.isArray(r.keep)&&r.keep.length===n?r.keep.map(x=>clamp(num(x),0,d.length-1)):(n===1?[0]:[0,1]);
+  return {d,keep,total:num(r.total),mod:num(r.mod),label:String(r.label||'').slice(0,80),t,opt:r.opt&&typeof r.opt==='object'?{a:ATTR.some(x=>x[0]===r.opt.a)?r.opt.a:null,esp:!!r.opt.esp,mode:['n','v','d'].indexOf(r.opt.mode)>=0?r.opt.mode:'n'}:null}; }
+/* ---------- DADOS NA TELA ---------- */
+const ROLL={a:null,esp:false,mode:'n'}; let rollAnimT=0;
+function d6(){ try{ const b=new Uint8Array(1); do{ crypto.getRandomValues(b); }while(b[0]>=252); return b[0]%6+1; }catch(e){ return 1+Math.floor(Math.random()*6); } }
+function rolOut(r){ if(!r||r.msg||r.d.length<2&&r.keep.length<2) return null; const a=r.d[r.keep[0]], b=r.d[r.keep[1]];
+  if(a===6&&b===6) return {t:'Crítico!',c:'ok'}; if(a===1&&b===1) return {t:'Desastre!',c:'bad'};
+  const base=r.total>=10?{t:'Deu certo',c:'ok'}:r.total>=7?{t:'Certo, com custo',c:'mid'}:{t:'Deu errado',c:'bad'};
+  if(a===b) base.p='Presságio '+a+'-'+a; return base; }
+function rolTxt(r){ if(!r) return '—'; if(r.msg) return r.msg; if(r.keep.length===1) return (r.label||'1 dado')+': '+r.d[0];
+  const o=rolOut(r); return r.total+' · '+o.t+(o.p?' · '+o.p:'')+(r.label?' ('+r.label+')':''); }
+function doRoll(k,again){ const f=F(k); const o=again&&f.rol&&f.rol.opt?f.rol.opt:{a:ROLL.a,esp:ROLL.esp,mode:ROLL.mode};
+  const n=o.mode==='n'?2:3, d=Array.from({length:n},d6);
+  const idx=d.map((v,i)=>i).sort((x,y)=>o.mode==='d'?d[x]-d[y]:d[y]-d[x]); const keep=n===2?[0,1]:idx.slice(0,2).sort((x,y)=>x-y);
+  const mod=(o.a?f.atr[o.a]:0)+(o.esp?1:0); const total=d[keep[0]]+d[keep[1]]+mod;
+  const label=[o.a?(ATTR.find(x=>x[0]===o.a)||[,''])[1]:'Sem atributo',o.esp?'Especialidade':'',o.mode==='v'?'Vantagem':o.mode==='d'?'Desvantagem':'',again?'Destino':''].filter(Boolean).join(' + ');
+  const t=Date.now(); rollAnimT=t; const patch={rol:{d,keep,total,mod,label,t,opt:o}}; if(again) patch.destino=0;
+  save(FP(k),patch,FICHA0()); fichas[k]=merge(fichas[k]||{},patch); drawPlayerLive(); }
+function dieBox(v,drop){ const pips={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+  return `<div class="die ${drop?'drop':''}">${Array.from({length:9},(_,i)=>`<span style="${pips[v].indexOf(i+1)>=0?'':'visibility:hidden'}"></span>`).join('')}</div>`; }
+function rollHTML(r){ if(!r||r.msg) return '<p class="lab" style="text-align:center;margin:10px 0 0">Nenhuma rolagem ainda.</p>';
+  const anim=r.t&&r.t===rollAnimT&&Date.now()-r.t<2000; const o=rolOut(r);
+  const sum=r.keep.map(i=>r.d[i]).join(' + ')+(r.mod?` ${r.mod>0?'+':'−'} ${Math.abs(r.mod)}`:'');
+  return `<div class="dice ${anim?'roll':''}">${r.d.map((v,i)=>dieBox(v,r.keep.indexOf(i)<0)).join('')}</div>
+   <div class="res"><span class="${o?o.c:''}">${r.total} · ${o?o.t:''}</span><small>${esc(sum)} = ${r.total}</small><small>${esc(r.label||'')}</small>${o&&o.p?`<small class="red">${o.p}: a rolagem vale e a casa reage.</small>`:''}</div>`; }
+function rollBox(f){ const b=(on,attr,txt)=>`<button class="sm ${on?'solid':''}" aria-pressed="${on}" ${attr}>${txt}</button>`;
+  return `<div class="paper rollbox" style="margin-top:18px"><h3>Rolar dados</h3>
+    <div class="lab" style="margin:4px 0 6px">1. Qual atributo o mestre pediu?</div>
+    <div class="rgrid2">${ATTR.map(([a,n])=>b(ROLL.a===a,`data-ra="${a}"`,`${n} <b>${f.atr[a]>=0?'+':''}${f.atr[a]}</b>`)).join('')}${b(ROLL.a===null,'data-ra=""','Nenhum')}</div>
+    <div class="lab" style="margin:10px 0 6px">2. Alguma ajuda? (opcional)</div>
+    <div class="row" style="gap:6px">${b(ROLL.esp,'id="resp"','Especialidade +1')}${b(ROLL.mode==='v','data-rm="v"','Vantagem')}${b(ROLL.mode==='d','data-rm="d"','Desvantagem')}</div>
+    <button class="solid rollgo" id="rgo">Rolar ${ROLL.mode==='n'?'2':'3'} dados</button>
+    <div id="rres">${rollHTML(f.rol)}</div>
+    ${f.rol&&!f.rol.msg&&f.rol.keep.length===2&&f.destino>0?`<button class="sm" id="rdest" style="margin-top:8px;width:100%">Usar meu Destino: rolar de novo (vale a segunda)</button>`:''}
+    <div class="rlegend"><div><b>10+</b><br>Deu certo</div><div><b>7–9</b><br>Com custo</div><div class="bad"><b>6−</b><br>Deu errado</div></div>
+    <p class="lab" style="margin:8px 0 0">O resultado aparece na TV para todos. 6+6 crítico, 1+1 desastre, dados iguais: presságio.</p>
+    ${f.rol&&f.rol.msg?`<p style="margin:10px 0 0;font-family:'Special Elite'">${esc(f.rol.msg)}</p>`:''}
+  </div>`; }
+function bindRoll(k){ $$('[data-ra]').forEach(x=>x.onclick=()=>{ ROLL.a=x.dataset.ra||null; drawPlayerLive(); });
+  const e=$('#resp'); if(e) e.onclick=()=>{ ROLL.esp=!ROLL.esp; drawPlayerLive(); };
+  $$('[data-rm]').forEach(x=>x.onclick=()=>{ ROLL.mode=ROLL.mode===x.dataset.rm?'n':x.dataset.rm; drawPlayerLive(); });
+  const g=$('#rgo'); if(g) g.onclick=()=>doRoll(k); const dd=$('#rdest'); if(dd) dd.onclick=()=>doRoll(k,true); }
 function F(k){ const f=merge(FICHA0(),fichas[k]||{});
   f.hp=num(f.hp,10); f.san=num(f.san,10); f.destino=num(f.destino,1); f.morte=clamp(num(f.morte),0,3);
   if(!estadoTxt[f.estado]) f.estado='vivo'; if(!PROFS[f.prof]) f.prof='';
@@ -173,48 +213,34 @@ function drawPlayerLive(first){ const k=editing; if(!k||!$('#plL')) return; cons
     <div class="row" style="margin-top:12px;justify-content:space-between"><div><div class="lab">Ponto de Destino</div><button class="sm" id="dest" aria-pressed="${f.destino>0}">${f.destino>0?'Disponível':'Gasto'}</button></div>
      <div><div class="lab">Sinais de Morte</div><div class="dots">${[1,2,3].map(i=>`<button aria-pressed="${f.morte>=i}" data-morte="${i}" aria-label="Sinal de morte ${i}">${f.morte>=i?'✕':''}</button>`).join('')}</div></div></div>
   </div>
-  <div class="paper" style="margin-top:18px"><h3>Cola dos dados</h3><p class="lab" style="margin:4px 0 8px">Role 2 dados na mesa e some o atributo que o mestre pedir.</p>
-    ${ATTR.map(([a,n])=>`<div class="row" style="justify-content:space-between;border-bottom:1px dashed #b9b4a8;padding:4px 0"><span>${n}</span><b style="font-family:Limelight;font-size:22px">${f.atr[a]>=0?'+':''}${f.atr[a]}</b></div>`).join('')}
-    <div class="grid3" style="margin-top:10px;text-align:center;font-family:'Special Elite';font-size:14px"><div style="border:2px solid var(--ink);padding:6px"><b style="font-family:Limelight;font-size:20px">10+</b><br>Deu certo</div><div style="border:2px solid var(--ink);padding:6px"><b style="font-family:Limelight;font-size:20px">7–9</b><br>Certo, com custo</div><div style="border:2px solid var(--red);color:var(--red);padding:6px"><b style="font-family:Limelight;font-size:20px">6−</b><br>Deu errado</div></div>
-    <p class="lab" style="margin:8px 0 0">Dados iguais: presságio. 6+6 crítico, 1+1 desastre. Especialidade +1.</p>
-    ${f.rol&&f.rol.msg?`<p style="margin:10px 0 0;font-family:'Special Elite'">${esc(f.rol.msg)}</p>`:''}
-  </div>
+  ${rollBox(f)}
   <div class="paper" style="margin-top:18px"><h3>Poções</h3>${POC.map(([id,n,d])=>`<div class="row" style="justify-content:space-between;border-bottom:1px dashed #b9b4a8;padding:6px 0"><div><b>${n}</b> <span class="lab">× ${f.poc[id]||0}</span><div class="lab">${d}</div></div><div class="row"><button class="sm" data-pm="${id}" aria-label="Menos ${n}">−</button><button class="sm" data-pp="${id}" aria-label="Mais ${n}">+</button><button class="sm" data-use="${id}" ${(f.poc[id]||0)<1?'disabled':''}>Usar</button></div></div>`).join('')}</div>`;
   bindPlayerLeft(k,f);
   if(first||!$('#plR').dataset.on) drawFicha(k);
   else syncFicha(k,f);
 }
-function rollHTML(r){ if(!r) return '<p class="lab" style="text-align:center">Nenhuma rolagem ainda.</p>';
-  if(r.msg) return `<p class="res" style="font-size:22px">${esc(r.msg)}</p>`;
-  const pips={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
-  const die=(v,drop)=>`<div class="die ${drop?'drop':''}">${Array.from({length:9},(_,i)=>`<span style="${pips[v].includes(i+1)?'':'visibility:hidden'}"></span>`).join('')}</div>`;
-  const keep=r.keep||[0,1];
-  const a=r.d[keep[0]], b=r.d[keep[1]];
-  let t=r.total>=10?'Sucesso pleno':r.total>=7?'Sucesso com custo':'Falha';
-  if(a===6&&b===6) t='Crítico!'; else if(a===1&&b===1) t='Desastre!';
-  const omen=(a===b&&a>1&&a<6)?`<small>Dados iguais: presságio ${a}-${a}. A casa reage.</small>`:'';
-  return `<div class="dice ${r.anim?'roll':''}">${r.d.map((v,i)=>die(v,!keep.includes(i))).join('')}</div><div class="res">${r.total} · ${t}<small>${esc(r.label||'')}</small>${omen}</div>`; }
 function bindPlayerLeft(k,f){
   $('#ph').onclick=()=>openGallery(k);
   $('#dest').onclick=()=>save(FP(k),{destino:f.destino>0?0:1},FICHA0());
   $$('[data-morte]').forEach(b=>b.onclick=()=>{const i=+b.dataset.morte; const m=f.morte>=i?i-1:i; save(FP(k),{morte:m,estado:m>=3?'morto':f.estado},FICHA0());});
   $$('[data-pm]').forEach(b=>b.onclick=()=>save(FP(k),{poc:{[b.dataset.pm]:Math.max(0,(f.poc[b.dataset.pm]||0)-1)}},FICHA0()));
   $$('[data-pp]').forEach(b=>b.onclick=()=>save(FP(k),{poc:{[b.dataset.pp]:(f.poc[b.dataset.pp]||0)+1}},FICHA0()));
-  $$('[data-use]').forEach(b=>b.onclick=()=>usePotion(k,b.dataset.use));
+  $$('[data-use]').forEach(b=>b.onclick=()=>usePotion(k,b.dataset.use)); bindRoll(k);
 
 }
 function usePotion(k,id){ const f=F(k); if((f.poc[id]||0)<1) return;
   if(id==='rubro'||id==='ambar'){ const M=$('#modal'), I=$('#modalIn'), nm=id==='rubro'?'Elixir Rubro':'Tônico Âmbar';
     I.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="color:var(--ink)">${nm}</h2><button class="sm" id="mx" style="border-color:var(--ink);color:var(--ink)">Cancelar</button></div>
-      <p style="font-size:18px">Role <b>1 dado</b> na mesa. Quanto saiu?</p><div class="row">${[1,2,3,4,5,6].map(v=>`<button class="solid" data-dv="${v}" style="background:var(--ink);color:var(--paper);width:56px;height:56px;font-size:24px">${v}</button>`).join('')}</div>
+      <button class="solid rollgo" id="pdr" style="margin:6px 0 12px">Rolar 1 dado aqui</button><p class="lab" style="margin:0 0 6px">Ou, se rolou um dado de verdade, toque no número que saiu:</p><div class="row">${[1,2,3,4,5,6].map(v=>`<button class="solid" data-dv="${v}" style="background:var(--ink);color:var(--paper);width:56px;height:56px;font-size:24px">${v}</button>`).join('')}</div>
       <p class="lab">${id==='rubro'?'Cura o valor do dado + 2 de Vida.':'Recupera o valor do dado em Sanidade.'}</p>`;
     M.classList.add('on'); $('#mx').onclick=()=>M.classList.remove('on');
     $$('[data-dv]',I).forEach(b=>b.onclick=()=>{ M.classList.remove('on'); applyPotion(k,id,+b.dataset.dv); });
+    $('#pdr').onclick=()=>{ M.classList.remove('on'); applyPotion(k,id,d6()); };
     return; }
   applyPotion(k,id,0); }
 function applyPotion(k,id,dv){ const f=F(k), hm=hpMax(f), sm=sanMax(f); if((f.poc[id]||0)<1) return; const patch={poc:{[id]:f.poc[id]-1}}; let msg='';
-  if(id==='rubro'){ const v=dv+2; patch.hp=Math.min(hm,Math.max(f.hp,0)+v); if(f.estado==='caido'){patch.estado='vivo';patch.morte=0;} msg=`Elixir Rubro: +${v} de Vida`; }
-  else if(id==='ambar'){ patch.san=Math.min(sm,f.san+dv); msg=`Tônico Âmbar: +${dv} de Sanidade`; }
+  if(id==='rubro'){ const v=dv+2; patch.hp=Math.min(hm,Math.max(f.hp,0)+v); if(f.estado==='caido'){patch.estado='vivo';patch.morte=0;} msg=`Elixir Rubro: dado ${dv}, +${v} de Vida`; }
+  else if(id==='ambar'){ patch.san=Math.min(sm,f.san+dv); msg=`Tônico Âmbar: dado ${dv}, +${dv} de Sanidade`; }
   else if(id==='oleo') msg='Óleo passado na arma: ela fere fantasmas nesta cena';
   else msg='A Lágrima de Isadora foi usada';
   patch.rol={msg,t:Date.now()}; save(FP(k),patch,FICHA0()); drawPlayerLive(); }
@@ -289,21 +315,21 @@ function tutSlides(){
   const pic=(src)=>`<img class="tbg" src="${src}" alt=""><img class="tfg" src="${src}" alt="">`, dice=(a,b)=>`<div class="tdice">${dieSVG(a)}${dieSVG(b)}</div>`;
   const ATRX={for:'Bater, carregar, aguentar dor',agi:'Correr, desviar, atirar',int:'Entender pistas, ler, lembrar',per:'Notar detalhes, ouvir, achar coisas',car:'Convencer, mentir, acalmar alguém',von:'Coragem, enfrentar fantasmas e o medo'};
   return [
-   {p:pic(SIMG.fachada),t:'Bem-vindos ao Solar de Monteluz',x:`<p>Petrópolis, 1953. Uma noite de chuva, uma sessão espírita e um assassinato.</p><p>Vocês são investigadores presos na mansão até o amanhecer.</p><p><b>Objetivo:</b> descobrir quem matou o Barão e sair vivo.</p>`},
+   {p:pic(SIMG.fachada),t:'Bem-vindos ao Solar de Monteluz',x:`<p>Petrópolis, 1953. Uma noite de chuva, uma sessão mediúnica e um assassinato.</p><p>Vocês são investigadores presos na mansão até o amanhecer.</p><p><b>Objetivo:</b> descobrir quem matou o Barão e sair vivo.</p>`},
    {p:f?`<div class="tme"><img src="${fotoOf(f,k)}" alt=""><div><div class="lab" style="color:#cfccc5">Você é</div><div style="font-family:Limelight;font-size:28px">${esc(f.nome||plOf(k).n)}</div><div class="lab" style="color:#cfccc5">${esc(PROFS[f.prof]?.n||'escolha sua profissão na ficha')}</div></div></div>`:pic(FOTOS.detetive),t:'Sua Vida e sua Sanidade',
     x:`<div class="rule"><b>Vida ${f?f.hp+'/'+hm:''}</b><span>Machucados tiram Vida. Em 0, você fica <b>Caído</b> no chão.</span></div><div class="rule"><b>Sanidade ${f?f.san+'/'+sm:''}</b><span>Fantasmas e horrores tiram Sanidade. Em 0, você <b>surta</b> por uma rodada.</span></div><p style="margin-top:10px">O mestre muda esses números. Você vê tudo na sua ficha, na hora.</p>`},
    {p:dice(4,5),t:'Os dados: 2 dados + 1 número',x:`<p>Sempre que for arriscado, role <b>2 dados</b> e some o <b>atributo</b> que o mestre pedir.</p>
      <div class="rule"><b>10 ou mais</b><span>Deu certo!</span></div><div class="rule"><b>7 a 9</b><span>Deu certo, mas custa algo: um machucado, barulho, tempo.</span></div><div class="rule"><b class="red">6 ou menos</b><span>Deu errado. O mestre decide o que acontece.</span></div>
-     <p style="margin-top:10px">Usem <b>dados de verdade</b> na mesa. A ficha mostra seus atributos para você somar rápido.</p>`},
+     <p style="margin-top:10px">Role no botão <b>Rolar dados</b> da sua ficha: o app soma o atributo sozinho e o resultado aparece na TV para todos.</p>`},
    {p:pic(SIMG.biblioteca),t:f?'Seus atributos':'Os 6 atributos',x:`<p>Cada personagem é bom em umas coisas e ruim em outras. O número vai de -1 a +3.</p>${ATTR.map(([a,n])=>`<div class="rule"><b>${n}${f?` ${f.atr[a]>=0?'+':''}${f.atr[a]}`:''}</b><span>${ATRX[a]}</span></div>`).join('')}`},
    {p:pic(FOTOS.detetive),t:'Quatro ajudas',x:`<div class="rule"><b>Especialidade</b><span>+1 quando a sua profissão sabe fazer aquilo.</span></div><div class="rule"><b>Vantagem</b><span>Role 3 dados e fique com os 2 maiores. Desvantagem: os 2 menores.</span></div><div class="rule"><b>Destino</b><span>Uma vez na noite, role de novo. Vale a segunda.</span></div><div class="rule"><b>Ajudar</b><span>Dê +1 a um amigo. Se der errado, os dois sofrem.</span></div>`},
    {p:dice(3,3),t:'Dados iguais mudam a história',x:`<div class="rule"><b>6 e 6</b><span>Crítico: o melhor resultado possível.</span></div><div class="rule"><b class="red">1 e 1</b><span>Desastre: o pior.</span></div><div class="rule"><b>2-2 a 5-5</b><span>Presságio: a rolagem vale normal e a casa reage. Luzes apagam, portas batem, alguém aparece…</span></div>`},
    {p:pic(NIMG.mastim),t:'Combate',x:`<p>Os inimigos não rolam dados: <b>só vocês rolam</b>.</p><div class="rule"><b>10 ou mais</b><span>Você acerta e sai ileso.</span></div><div class="rule"><b>7 a 9</b><span>Você acerta, mas leva o golpe.</span></div><div class="rule"><b class="red">6 ou menos</b><span>Você erra e leva o golpe.</span></div><p style="margin-top:10px"><b>Fantasmas:</b> armas comuns atravessam. Use sal, água benta, prata, Óleo de Arruda ou o Médium.</p>`},
    {p:pic(NIMG.dama),t:'Medo',x:`<p>Na primeira vez que vir um fantasma, faça o <b>teste de Medo</b>: 2 dados + Vontade.</p><div class="rule"><b>10 ou mais</b><span>Você aguenta firme.</span></div><div class="rule"><b>7 a 9</b><span>Perde 1 de Sanidade.</span></div><div class="rule"><b class="red">6 ou menos</b><span>Perde 3 de Sanidade.</span></div>`},
    {p:pic(SIMG.alaoeste),t:'Caído, morte e Eco',x:`<div class="rule"><b>Caído</b><span>Vida em 0. No fim de cada rodada, role 2 dados: 10+ levanta; 6 ou menos marca um Sinal de Morte.</span></div><div class="rule"><b class="red">3 Sinais</b><span>Morte de verdade. Não tem volta nesta noite.</span></div><div class="rule"><b>Eco</b><span>Quem morre vira um fantasma que ainda pode ajudar o grupo uma vez por ato.</span></div><p style="margin-top:10px">Um Elixir Rubro ou a Médica levantam quem caiu.</p>`},
-   {p:pic(FOTOS.medica),t:'Poções',x:`${POC.map(([id,n,d])=>`<div class="rule"><b>${n}${f?` ×${f.poc[id]||0}`:''}</b><span>${d}.</span></div>`).join('')}<p style="margin-top:10px">Na sua ficha, toque em <b>Usar</b>, role 1 dado na mesa e toque no número que saiu. Há mais poções escondidas pela casa.</p>`},
+   {p:pic(FOTOS.medica),t:'Poções',x:`${POC.map(([id,n,d])=>`<div class="rule"><b>${n}${f?` ×${f.poc[id]||0}`:''}</b><span>${d}.</span></div>`).join('')}<p style="margin-top:10px">Na sua ficha, toque em <b>Usar</b> e role 1 dado ali mesmo. Há mais poções escondidas pela casa.</p>`},
    {p:`<div class="tclock">${[1,2,3,4,5,6].map(i=>`<div><span>${i}</span><small>${HORAS[i]}</small></div>`).join('')}</div>`,t:'O Relógio da Mansão',x:`<p>Cada falha importante, barulho alto ou acusação errada faz o <b>relógio andar</b>.</p><p>Quando chegar às <b>3h33</b>, algo terrível acontece onde vocês estiverem.</p><p>Sejam rápidos e cuidadosos.</p>`},
-   {p:pic(SIMG.musica),t:'Como jogar',x:`<ol style="margin:0 0 10px;padding-left:22px;font-size:17px"><li>Diga ao mestre o que seu personagem faz.</li><li>O mestre diz qual atributo usar.</li><li>Role 2 dados na mesa, some o atributo e diga o total.</li><li>Ouça o que acontece e decida o próximo passo.</li></ol><p>Conversem, dividam tarefas, guardem as pistas… e desconfiem de todo mundo.</p>`,last:1},
+   {p:pic(SIMG.musica),t:'Como jogar',x:`<ol style="margin:0 0 10px;padding-left:22px;font-size:17px"><li>Diga ao mestre o que seu personagem faz.</li><li>O mestre diz qual atributo usar.</li><li>Escolha o atributo na sua ficha e toque em <b>Rolar dados</b>. O resultado aparece na TV.</li><li>Ouça o que acontece e decida o próximo passo.</li></ol><p>Conversem, dividam tarefas, guardem as pistas… e desconfiem de todo mundo.</p>`,last:1},
   ];
 }
 function openTut(){ tutOpen=true; tutI=0; markTut(); drawTut(); }
@@ -372,7 +398,7 @@ function drawRot(jump){ if(!rotOpen) return; const S=R(); if(!S.length) return; 
    <div class="rgrid"><div class="rmain" id="rotBody">
     ${acts.length?`<section class="ractsTop"><div class="rtag">Mudanças deste passo</div>${acts.map(card).join('')}</section>`:''}
     ${st.ler?`<section class="rler"><div class="rtag">Leia em voz alta</div>${st.ler.map(t=>`<p>${t}</p>`).join('')}</section>`:''}
-    ${st.dados==='nenhum'?`<p class="rnodice">Ninguém rola dados neste passo.</p>`:typeof st.dados==='string'?`<p class="rnodice">${st.dados}</p>`:st.dados?`<section class="rdice"><div class="rdh">Dados neste passo</div>${st.dados.map(d=>`<div class="rdr"><div><span>Quem rola</span><b>${d.quem}</b></div><div><span>O que rolar</span><b>${d.rola}</b></div><div><span>Quando</span><b>${d.quando}</b></div></div>`).join('')}</section>`:''}
+    ${st.dados==='nenhum'?`<p class="rnodice">Ninguém rola dados neste passo.</p>`:typeof st.dados==='string'?`<p class="rnodice">${st.dados}</p>`:st.dados?`<section class="rdice"><div class="rdh">Dados neste passo</div><p class="rdn">Cada jogador rola no celular, no quadro Rolar dados. O resultado aparece no card dele na TV.</p>${st.dados.map(d=>`<div class="rdr"><div><span>Quem rola</span><b>${d.quem}</b></div><div><span>O que rolar</span><b>${d.rola}</b></div><div><span>Quando</span><b>${d.quando}</b></div></div>`).join('')}</section>`:''}
     ${st.falas?`<section><div class="rtag">Falas por profissão</div>${st.falas.map(([a,b])=>`<div class="rrow"><b>${a}</b><span><i>${b}</i></span></div>`).join('')}</section>`:''}
     ${st.fazer?`<section><div class="rtag">O que fazer</div><ol>${st.fazer.map(t=>`<li>${t}</li>`).join('')}</ol></section>`:''}
     ${st.rol?`<section class="rrol"><div class="rtag">Rolagem: ${st.rol.quem} · ${st.rol.attr}</div>${st.rol.res.map(([a,b])=>`<div class="rrow"><b class="${/6/.test(a)&&/−|-/.test(a)?'red':''}">${a}</b><span>${b}</span></div>`).join('')}</section>`:''}
@@ -416,7 +442,7 @@ function hit(k,dh,ds){ const f=F(k), hm=hpMax(f), sm=sanMax(f); const patch={};
 function drawMestre(first){ const el=$('#mst'); if(!el) return;
   if(!isOwner && !first && el.dataset.warned) {}
   const scroll=window.scrollY;
-  const party=PLAYERS.map(p=>{ const f=F(p.k), hm=hpMax(f), sm=sanMax(f); const rl=f.rol&&f.rol.msg?esc(f.rol.msg):'—';
+  const party=PLAYERS.map(p=>{ const f=F(p.k), hm=hpMax(f), sm=sanMax(f); const rl=esc(rolTxt(f.rol));
     return `<div class="pc ${f.estado}"><div><img src="${fotoOf(f,p.k)}" class="${f.foto==='up'?'up':''}" alt=""><div class="lab" style="text-align:center">${esc(p.n)}</div></div>
      <div><div class="row" style="justify-content:space-between"><b style="font-family:Limelight;font-size:18px">${esc(f.nome||'Sem nome')}</b><span class="tag">${estadoTxt[f.estado]}</span></div><div class="lab">${esc(PROFS[f.prof]?.n||'—')}${p.k==='bianca'?' · <span style="color:var(--red)">sabotadora</span>':''}</div>
       <div class="row" style="justify-content:space-between;margin-top:4px"><span>Vida <b>${f.hp}</b>/${hm}</span><span>SAN <b>${f.san}</b>/${sm}</span></div>
@@ -425,7 +451,7 @@ function drawMestre(first){ const el=$('#mst'); if(!el) return;
       <div class="row" style="margin-top:4px;gap:4px"><span class="lab">SAN</span>${[-1,-2,-3].map(v=>`<button class="d" data-s="${p.k}" data-v="${v}">${v}</button>`).join('')}<button data-s="${p.k}" data-v="2">+2</button></div>
       <div class="row" style="margin-top:4px;gap:4px"><span class="lab">Morte ${'✕'.repeat(f.morte)}${'·'.repeat(3-f.morte)}</span><button data-mt="${p.k}" data-v="1">+✕</button><button data-mt="${p.k}" data-v="-1">−✕</button><button data-st="${p.k}" data-v="${f.estado==='morto'?'eco':'morto'}">${f.estado==='morto'?'Virar Eco':'Matar'}</button><button data-st="${p.k}" data-v="vivo">Reviver</button></div>
       <div class="lab" style="margin-top:4px">Destino: ${f.destino?'disponível':'gasto'} · Poções: ${f.poc.rubro||0}R ${f.poc.ambar||0}T ${f.poc.oleo||0}O ${f.poc.lagrima||0}L</div>
-      <div class="lab">Última poção: ${rl}</div><a href="#${p.k}" class="lab">Abrir ficha</a></div></div>`; }).join('');
+      <div class="lab">Última rolagem: ${rl}</div><a href="#${p.k}" class="lab">Abrir ficha</a></div></div>`; }).join('');
   const cast=(mesa.cast||[]).map((c,i)=>{const b=BEST.find(x=>x.id===c.id);return `<div class="row" style="border-bottom:1px dashed var(--line);padding:4px 0"><img src="${npcImg(c.id)}" alt="" style="width:44px;aspect-ratio:4/5"><b style="flex:1">${esc(b?.n||c.id)}${c.max?` · ${c.hp}/${c.max}`:''}</b>${c.max?`<button class="sm red" data-ch="${i}" data-v="-1">−1</button><button class="sm red" data-ch="${i}" data-v="-2">−2</button><button class="sm red" data-ch="${i}" data-v="-3">−3</button><button class="sm" data-ch="${i}" data-v="1">+1</button>`:''}<button class="sm" data-cx="${i}">Tirar</button></div>`}).join('')||'<p class="lab">Ninguém em cena.</p>';
   const bh=mesa.boss.hp, fase=bh>=14?'Fase 1 · A Noiva':bh>=7?'Fase 2 · As Chamas':'Fase 3 · A Desesperada';
   el.innerHTML=`
@@ -477,15 +503,27 @@ function bindMestre(){
 }
 
 /* ---------- TELA DA MESA ---------- */
-function drawTV(){ const el=$('#tv'); if(!el) return; const sc=ART.SCENES[mesa.cena]||ART.SCENES.fachada;
+const TVSEEN={};
+function tvRoll(k,f){ const r=f.rol; if(!r||!r.t) return ''; const now=Date.now(); let s=TVSEEN[k]; let pop='';
+  if(!s||s.t!==r.t){ s=TVSEEN[k]={t:r.t,at:now}; pop=' pop'; }
+  const age=now-s.at, cls=(age<15000?' hot':'')+(age>120000?' old':'')+pop;
+  if(r.msg) return `<div class="rb${cls}"><div class="mg">${esc(r.msg)}</div></div>`;
+  if(r.keep.length===1) return `<div class="rb${cls}"><span class="dd">${r.d[0]}</span><div class="ot"><b>${esc(r.label||'1 dado')}</b></div></div>`;
+  const o=rolOut(r);
+  return `<div class="rb${cls}${o.c==='bad'?' bad':''}">${r.d.map((v,i)=>`<span class="dd${r.keep.indexOf(i)<0?' x':''}">${v}</span>`).join('')}<span class="tot">${r.total}</span><div class="ot"><b>${o.t}</b><i>${o.p?o.p+' · ':''}${esc(r.label||'')}${r.mod?` (${r.mod>0?'+':''}${r.mod})`:''}</i></div></div>`; }
+let tvT=0;
+function drawTV(){ const el=$('#tv'); if(!el) return; clearTimeout(tvT); tvT=setTimeout(()=>{ if(route==='tela') drawTV(); },15500); const sc=ART.SCENES[mesa.cena]||ART.SCENES.fachada;
   const bs=mesa.boss.ativo?(mesa.boss.hp>=14?'isadora1':mesa.boss.hp>=7?'isadora2':'isadora3'):null;
   const spot=bs||(mesa.cast?.[0]?.id);
   el.className='tv'+(mesa.apagao?' dark':'');
-  el.innerHTML=`<img class="bg" src="${sceneImg(mesa.cena)}" alt=""><div class="ttl">${esc(sc.nome)}</div><div class="tclk">Relógio ${mesa.relogio}/6 · ${HORAS[mesa.relogio]}</div>
-   ${bs?`<div class="bossb"><div style="font-family:Limelight;font-size:2vw;text-shadow:0 2px 0 #000">Isadora, a Noiva em Chamas</div><div class="bar boss" style="height:2vw"><i style="width:${clamp(mesa.boss.hp/mesa.boss.max*100,0,100)}%"></i></div></div>`:''}
-   ${spot?`<div class="spot"><img src="${npcImg(spot)}" alt=""></div>`:''}
-   <div class="strip">${PLAYERS.map(p=>{const f=F(p.k), hm=hpMax(f);return `<div class="m" style="${f.estado==='morto'||f.estado==='eco'?'filter:grayscale(1) brightness(.6)':''}"><img src="${fotoOf(f,p.k)}" class="${f.foto==='up'?'up':''}" alt=""><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.nome||p.n)} · ${f.hp}/${hm}</div><div class="bar" style="height:.9vw;border-color:var(--ink)"><i style="width:${clamp(f.hp/hm*100,0,100)}%"></i></div>${f.estado!=='vivo'?`<div style="color:var(--red)">${estadoTxt[f.estado]}</div>`:''}</div>`}).join('')}</div>
-   <a href="#mestre" style="position:absolute;left:3vw;bottom:1vw;z-index:2;opacity:.4;font-family:'Special Elite';font-size:13px">◂ painel</a><button id="tvs" style="position:absolute;right:3vw;top:11vh;background:rgba(0,0,0,.6)">${AMB.on?'Som ligado':'Ligar som'}</button>`;
+  const spn=spot&&!bs?((BEST.find(x=>x.id===spot)||{}).n||''):'';
+  el.innerHTML=`<img class="bg" src="${sceneImg(mesa.cena)}" alt=""><div class="shade"></div><div class="ttl">${esc(sc.nome)}</div>
+   <div class="tside"><div class="tclk">Relógio ${mesa.relogio}/6 · ${HORAS[mesa.relogio]}</div><div class="tbtns"><a href="#mestre">◂ Painel</a><button id="tvf">Tela cheia</button><button id="tvs">${AMB.on?'Som ligado':'Ligar som'}</button></div></div>
+   ${bs?`<div class="bossb"><div class="bn">Isadora, a Noiva em Chamas</div><div class="bar boss" style="height:2vw"><i style="width:${clamp(mesa.boss.hp/mesa.boss.max*100,0,100)}%"></i></div></div>`:''}
+   ${spot?`<div class="spot"><img src="${npcImg(spot)}" alt="">${spn?`<div class="sn">${esc(spn)}</div>`:''}</div>`:''}
+   <div class="strip">${PLAYERS.map(p=>{const f=F(p.k), hm=hpMax(f);return `<div class="m" style="${f.estado==='morto'||f.estado==='eco'?'filter:grayscale(1) brightness(.6)':''}">${tvRoll(p.k,f)}<img src="${fotoOf(f,p.k)}" class="${f.foto==='up'?'up':''}" alt=""><div class="i"><div class="nm">${esc(f.nome||p.n)}</div><div class="hp">Vida ${f.hp}/${hm}</div><div class="bar"><i style="width:${clamp(f.hp/hm*100,0,100)}%"></i></div>${f.estado!=='vivo'?`<div class="st">${estadoTxt[f.estado]}</div>`:''}</div></div>`}).join('')}</div>`;
+  $('#tvf').onclick=()=>{ const d=document.documentElement, on=document.fullscreenElement||document.webkitFullscreenElement;
+    if(on){ (document.exitFullscreen||document.webkitExitFullscreen||function(){}).call(document); } else { const r=d.requestFullscreen||d.webkitRequestFullscreen; if(r) r.call(d); } };
   $('#tvs').onclick=()=>{ if(AMB.on) AMB.stop(); else AMB.start(curSom()); drawTV(); };
 }
 

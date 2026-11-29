@@ -62,6 +62,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.json': 'application/json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg', '.md': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
 const PUBLIC = /^\/(index\.html|app\.js|art\.js|art2\.js|audio\.js|roteiro\.js|(img|som)\/[A-Za-z0-9._-]+)$/;
+/* TVs e navegadores antigos não entendem JS moderno (?. ??). O servidor entrega uma versão compatível. */
+let esbuild = null; try { esbuild = require('esbuild'); } catch (e) { console.log('esbuild ausente: JS sem conversão'); }
+const jsCache = {};
+function legacyJs(file) {
+  const st = fs.statSync(file); const c = jsCache[file];
+  if (c && c.m === st.mtimeMs) return c.buf;
+  let code = fs.readFileSync(file, 'utf8');
+  if (esbuild) { try { code = esbuild.transformSync(code, { loader: 'js', target: 'chrome58', charset: 'utf8' }).code; } catch (e) { console.error('conversão falhou', file, e.message); } }
+  const buf = Buffer.from(code, 'utf8'); jsCache[file] = { m: st.mtimeMs, buf }; return buf;
+}
 function serveFile(req, res, urlPath) {
   if (urlPath === '/') urlPath = '/index.html';
   if (!PUBLIC.test(urlPath)) { res.writeHead(404); return res.end('Não encontrado'); }
@@ -70,6 +80,11 @@ function serveFile(req, res, urlPath) {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Não encontrado'); }
     const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
     const cache = /^\/(img|som)\//.test(urlPath) ? 'public, max-age=86400' : 'no-cache';
+    if (path.extname(file) === '.js') {
+      let buf; try { buf = legacyJs(file); } catch (e) { res.writeHead(500); return res.end('erro'); }
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': cache });
+      return res.end(req.method === 'HEAD' ? undefined : buf);
+    }
     const range = req.headers.range;
     if (range && /^bytes=\d*-\d*$/.test(range)) {               // áudio no celular pede pedaços
       let [s, e] = range.slice(6).split('-');
